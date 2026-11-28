@@ -17,7 +17,6 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import java.lang.Exception
-import kotlin.system.exitProcess
 
 
 const val SERVICE_ID = "flutter_nearby_connections"
@@ -128,11 +127,12 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
-        serviceBindManager.mService?.stopAdvertising()
-        serviceBindManager.mService?.stopDiscovery()
-        serviceBindManager.unbindService()
+        if (::serviceBindManager.isInitialized) {
+            serviceBindManager.mService?.stopAdvertising()
+            serviceBindManager.mService?.stopDiscovery()
+            serviceBindManager.unbindService()
+        }
         locationHelper = null
-        exitProcess(0)
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
