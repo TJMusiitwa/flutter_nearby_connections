@@ -33,6 +33,8 @@ class CallbackUtils constructor(private val channel: MethodChannel, private val 
         channel.invokeMethod(INVOKE_CHANGE_STATE_METHOD, json)
     }
 
+    fun clearDevices() = devices.clear()
+
     fun removeDevice(deviceId: String) {
         devices.remove(device(deviceId))
         val json = gson.toJson(devices)

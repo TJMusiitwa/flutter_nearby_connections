@@ -7,8 +7,11 @@ import android.os.IBinder
 import android.util.Log
 import androidx.annotation.NonNull
 import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.connection.ConnectionsClient
+import com.google.android.gms.nearby.connection.ConnectionsStatusCodes
 import com.google.android.gms.nearby.connection.Strategy
+import com.google.android.gms.tasks.Task
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -65,6 +68,7 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
         when (call.method) {
             initNearbyService -> {
                 Log.d("nearby_connections", "initNearbyService")
+                if (::serviceBindManager.isInitialized) serviceBindManager.unbindService()
                 callbackUtils = CallbackUtils(channel, activity)
                 connectionsClient = Nearby.getConnectionsClient(activity)
                 serviceBindManager = ServiceBindManager(activity, channel, callbackUtils)
@@ -85,29 +89,33 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
             }
             startAdvertisingPeer -> {
                 Log.d("nearby_connections", "startAdvertisingPeer")
-                serviceBindManager.mService?.startAdvertising(strategy, localDeviceName)
+                withService(result) { it.startAdvertising(strategy, localDeviceName).replyTo(result) }
             }
             startBrowsingForPeers -> {
                 Log.d("nearby_connections", "startBrowsingForPeers")
-                serviceBindManager.mService?.startDiscovery(strategy)
+                withService(result) { it.startDiscovery(strategy).replyTo(result) }
             }
             stopAdvertisingPeer -> {
                 Log.d("nearby_connections", "stopAdvertisingPeer")
-                serviceBindManager.mService?.stopAdvertising()
-                serviceBindManager.unbindService()
+                if (::serviceBindManager.isInitialized) serviceBindManager.mService?.stopAdvertising()
                 result.success(true)
             }
             stopBrowsingForPeers -> {
                 Log.d("nearby_connections", "stopDiscovery")
-                serviceBindManager.mService?.stopDiscovery()
-                serviceBindManager.unbindService()
+                // As on iOS, this also disconnects every peer. The service stays bound
+                // so that browsing or advertising can start again.
+                if (::serviceBindManager.isInitialized) {
+                    serviceBindManager.mService?.stopDiscovery()
+                    serviceBindManager.mService?.stopAllEndpoints()
+                    callbackUtils.clearDevices()
+                }
                 result.success(true)
             }
             invitePeer -> {
                 Log.d("nearby_connections", "invitePeer")
                 val deviceId = call.argument<String>("deviceId")
-                val displayName = call.argument<String>("deviceName")
-                serviceBindManager.mService?.connect(deviceId!!, displayName!!)
+                // The other device shows this name, so it must be the local one.
+                withService(result) { it.connect(deviceId!!, localDeviceName).replyTo(result) }
             }
             disconnectPeer -> {
                 Log.d("nearby_connections", "disconnectPeer")
@@ -120,7 +128,32 @@ class FlutterNearbyConnectionsPlugin : FlutterPlugin, MethodCallHandler, Activit
                 Log.d("nearby_connections", "sendMessage")
                 val deviceId = call.argument<String>("deviceId")
                 val message = call.argument<String>("message")
-                serviceBindManager.mService?.sendStringPayload(deviceId!!, message!!)
+                withService(result) { it.sendStringPayload(deviceId!!, message!!).replyTo(result) }
+            }
+        }
+    }
+
+    private fun withService(result: Result, action: (NearbyService) -> Unit) {
+        val service = if (::serviceBindManager.isInitialized) serviceBindManager.mService else null
+        if (service == null) {
+            result.error("NEARBY_NOT_READY", "The nearby service is not running.", null)
+        } else {
+            action(service)
+        }
+    }
+
+    /** Dart awaits every call, so each one must get a reply. */
+    private fun Task<Void>.replyTo(result: Result) {
+        addOnCompleteListener { task ->
+            val error = task.exception
+            val status = (error as? ApiException)?.statusCode
+            if (task.isSuccessful ||
+                status == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING ||
+                status == ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING
+            ) {
+                result.success(true)
+            } else {
+                result.error("NEARBY_ERROR", error?.message, status)
             }
         }
     }

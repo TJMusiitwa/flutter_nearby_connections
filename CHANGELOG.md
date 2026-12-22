@@ -1,3 +1,8 @@
+## 1.1.3
+* Android: reply to the start, invite and send calls, and report their errors
+* Android: invite peers with the local device name instead of the peer's name
+* Android: keep the service bound after stopping, so browsing or advertising can start again
+
 ## 1.1.2
 * Project in compileSdkVersion 34
 * Add senderDeviceId to send dictionary

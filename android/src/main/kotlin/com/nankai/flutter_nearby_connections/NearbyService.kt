@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.util.Log
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
+import com.google.android.gms.tasks.Task
 
 
 class NearbyService : Service() {
@@ -27,22 +28,22 @@ class NearbyService : Service() {
         return binder
     }
 
-    fun sendStringPayload(endpointId: String, str: String) {
+    fun sendStringPayload(endpointId: String, str: String): Task<Void> {
         Log.d(TAG, "sendStringPayload $endpointId -> $str")
-        connectionsClient.sendPayload(endpointId, Payload.fromBytes(str.toByteArray()))
+        return connectionsClient.sendPayload(endpointId, Payload.fromBytes(str.toByteArray()))
     }
 
-    fun startAdvertising(strategy: Strategy, deviceName: String) {
+    fun startAdvertising(strategy: Strategy, deviceName: String): Task<Void> {
         Log.d(TAG, "startAdvertising()")
-        connectionsClient.startAdvertising(
+        return connectionsClient.startAdvertising(
             deviceName, SERVICE_ID, callbackUtils.connectionLifecycleCallback,
             AdvertisingOptions.Builder().setStrategy(strategy).build()
         )
     }
 
-    fun startDiscovery(strategy: Strategy) {
+    fun startDiscovery(strategy: Strategy): Task<Void> {
         Log.d(TAG, "startDiscovery()")
-        connectionsClient.startDiscovery(
+        return connectionsClient.startDiscovery(
             SERVICE_ID, callbackUtils.endpointDiscoveryCallback,
             DiscoveryOptions.Builder().setStrategy(strategy).build()
         )
@@ -63,10 +64,15 @@ class NearbyService : Service() {
         connectionsClient.disconnectFromEndpoint(endpointId)
     }
 
-    fun connect(endpointId: String, displayName: String) {
-        Log.d(TAG, "connect $endpointId | $displayName")
-        connectionsClient.requestConnection(
-            displayName,
+    fun stopAllEndpoints() {
+        Log.d(TAG, "stopAllEndpoints()")
+        connectionsClient.stopAllEndpoints()
+    }
+
+    fun connect(endpointId: String, localName: String): Task<Void> {
+        Log.d(TAG, "connect $endpointId as $localName")
+        return connectionsClient.requestConnection(
+            localName,
             endpointId,
             callbackUtils.connectionLifecycleCallback
         )
