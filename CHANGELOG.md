@@ -1,3 +1,7 @@
+## 1.1.4
+* Updates the minimum supported SDK version to Flutter 3.44/Dart 3.12
+* Android: migrates to built-in Kotlin
+
 ## 1.1.3
 * Android: reply to the start, invite and send calls, and report their errors
 * Android: invite peers with the local device name instead of the peer's name
